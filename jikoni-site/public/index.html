@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jikoni</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+
+  /* Layout: sticky filter header over a scrolling card grid; a full-screen
+     overlay slides in for recipe detail. Color blocks borrowed from kitenge
+     fabric — ink ground, marigold accent, spice-red for heat/cost signals. */
+  :root {
+    --bg: #faf7f0;
+    --surface: #ffffff;
+    --surface-2: #f1ece0;
+    --ink: #201c16;
+    --ink-soft: #5b5347;
+    --line: #e3dbc9;
+    --accent: #c77f0a;
+    --accent-ink: #3d2706;
+    --spice: #a8372a;
+    --leaf: #3d6b47;
+    --font-display: 'Sora', system-ui, sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15120d;
+      --surface: #1f1b14;
+      --surface-2: #28231a;
+      --ink: #f3ecdd;
+      --ink-soft: #b8ae9b;
+      --line: #3a3326;
+      --accent: #e3a531;
+      --accent-ink: #1b1204;
+      --spice: #e0624e;
+      --leaf: #6fae7e;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15120d;
+    --surface: #1f1b14;
+    --surface-2: #28231a;
+    --ink: #f3ecdd;
+    --ink-soft: #b8ae9b;
+    --line: #3a3326;
+    --accent: #e3a531;
+    --accent-ink: #1b1204;
+    --spice: #e0624e;
+    --leaf: #6fae7e;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    margin: 0;
+    min-height: 100%;
+  }
+  .wrap {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0;
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    z-index: 20;
+    background: var(--surface);
+  }
+
+  header.top {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 15;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .top-inner {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 14px;
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .brand-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.5rem;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    margin: 0;
+  }
+  .brand span { color: var(--accent); }
+  .tagline {
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+    margin: 0;
+  }
+  .fav-toggle {
+    font-family: var(--font-body);
+    font-size: 0.82rem;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 7px 14px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .fav-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .search-row { display: flex; gap: 8px; }
+  .search-row input[type="search"] {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .search-row input[type="search"]::placeholder { color: var(--ink-soft); }
+
+  .chip-row {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto;
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .chip[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+
+  main { padding-top: 18px; padding-bottom: 60px; }
+  .result-count {
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+    margin: 0 0 12px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .card-name {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.05rem;
+    margin: 0;
+    line-height: 1.25;
+  }
+  .star-btn {
+    flex: 0 0 auto;
+    background: none;
+    border: none;
+    color: var(--line);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px;
+  }
+  .star-btn[aria-pressed="true"] { color: var(--accent); }
+  .card-region {
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--leaf);
+    font-weight: 700;
+    margin: 0;
+  }
+  .card-desc {
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    margin: 0;
+    line-height: 1.45;
+  }
+  .card-meta {
+    display: flex;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+    color: var(--ink-soft);
+    margin-top: auto;
+    padding-top: 6px;
+  }
+  .cost-pill {
+    font-family: var(--font-body);
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .cost-low { background: color-mix(in srgb, var(--leaf) 18%, transparent); color: var(--leaf); }
+  .cost-medium { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-ink); }
+  .cost-high { background: color-mix(in srgb, var(--spice) 20%, transparent); color: var(--spice); }
+  :root:not([data-theme="light"]) .cost-medium { color: var(--accent); }
+  @media (prefers-color-scheme: dark) { .cost-medium { color: var(--accent); } }
+
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--ink-soft);
+  }
+  .empty-state p:first-child { font-family: var(--font-display); font-size: 1.1rem; color: var(--ink); margin-bottom: 4px; }
+
+  .promo-card {
+    background: var(--surface-2);
+    border: 1px dashed var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .promo-card .label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+    font-weight: 700;
+  }
+  .promo-card .headline {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .promo-card .body { font-size: 0.8rem; color: var(--ink-soft); }
+  .premium-strip {
+    margin-top: 22px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent), var(--spice));
+    color: var(--accent-ink);
+    padding: 16px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .premium-strip strong { font-family: var(--font-display); font-size: 1rem; }
+  .premium-strip span { font-size: 0.8rem; opacity: 0.85; }
+  .premium-strip button {
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 0.82rem;
+    background: var(--accent-ink);
+    color: var(--bg);
+    border: none;
+    border-radius: 999px;
+    padding: 8px 16px;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+
+  /* Detail overlay */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    z-index: 30;
+    overflow-y: auto;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .overlay[hidden] { display: none !important; }
+  .overlay-inner {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 18px 60px;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .back-btn {
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 0.85rem;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 7px 14px;
+    cursor: pointer;
+    margin-bottom: 18px;
+  }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .detail-name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.7rem;
+    line-height: 1.15;
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+  .detail-sub {
+    font-size: 0.8rem;
+    color: var(--leaf);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0 0 12px;
+  }
+  .detail-desc {
+    font-size: 1rem;
+    color: var(--ink-soft);
+    line-height: 1.6;
+    max-width: 65ch;
+    margin: 0 0 18px;
+  }
+  .meta-row {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+    padding: 14px 16px;
+    background: var(--surface-2);
+    border-radius: 12px;
+  }
+  .meta-item { display: flex; flex-direction: column; gap: 2px; }
+  .meta-item .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); }
+  .meta-item .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+  .section-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.1rem;
+    margin: 26px 0 12px;
+  }
+  ul.ingredients, ol.steps {
+    margin: 0;
+    padding-left: 1.2em;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  ul.ingredients { list-style: none; padding-left: 0; }
+  ul.ingredients li {
+    display: flex;
+    gap: 10px;
+    font-size: 0.92rem;
+    line-height: 1.4;
+    align-items: baseline;
+  }
+  ul.ingredients li::before {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    flex: 0 0 auto;
+    margin-top: 6px;
+  }
+  ol.steps li { font-size: 0.95rem; line-height: 1.55; padding-left: 4px; }
+  .note-box {
+    margin-top: 22px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--leaf);
+    background: var(--surface-2);
+    border-radius: 0 10px 10px 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+  .note-box strong { font-family: var(--font-display); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--leaf); display: block; margin-bottom: 4px; }
+
+  @media (max-width: 480px) {
+    .detail-name { font-size: 1.4rem; }
+  }
+
+  .paywall {
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .paywall[hidden] { display: none !important; }
+  .paywall-card {
+    max-width: 420px;
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px 24px;
+    text-align: center;
+  }
+  .paywall-brand {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.6rem;
+    margin: 0 0 4px;
+  }
+  .paywall-brand span { color: var(--accent); }
+  .paywall-sub {
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    margin: 0 0 22px;
+  }
+  .paywall-price {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 2.2rem;
+    margin: 0 0 2px;
+  }
+  .paywall-price span { font-size: 1rem; font-weight: 600; color: var(--ink-soft); }
+  .paywall-note {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    margin: 0 0 20px;
+  }
+  .paywall-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+  .paywall-form label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  .paywall-form input {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .paywall-btn {
+    margin-top: 6px;
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 0.95rem;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: none;
+    border-radius: 10px;
+    padding: 13px;
+    cursor: pointer;
+  }
+  .paywall-btn:disabled { opacity: 0.6; cursor: default; }
+  .paywall-status {
+    margin-top: 14px;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    min-height: 1.2em;
+  }
+  .paywall-status.error { color: var(--spice); }
+  .paywall-status.ok { color: var(--leaf); }
+
+</style>
+</head>
+<body>
+
+<div class="paywall" id="paywall">
+  <div class="paywall-card">
+    <p class="paywall-brand">Jik<span>oni</span></p>
+    <p class="paywall-sub">Kenyan recipes, region by region</p>
+    <p class="paywall-price">KES 300 <span>one-time</span></p>
+    <p class="paywall-note">Unlock all recipes on this device via M-Pesa.</p>
+    <form class="paywall-form" id="paywallForm">
+      <label for="phoneInput">M-Pesa phone number</label>
+      <input type="tel" id="phoneInput" placeholder="07XX XXX XXX" required autocomplete="tel">
+      <button type="submit" class="paywall-btn" id="paywallBtn">Pay with M-Pesa</button>
+      <p class="paywall-status" id="paywallStatus"></p>
+    </form>
+  </div>
+</div>
+<div id="appContent" hidden>
+
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand-row">
+      <div>
+        <p class="brand">Jik<span>oni</span></p>
+        <p class="tagline">Kenyan recipes, region by region</p>
+      </div>
+      <button class="fav-toggle" id="favToggle" aria-pressed="false" type="button">★ Saved</button>
+    </div>
+    <div class="search-row">
+      <input type="search" id="searchInput" placeholder="Search a dish or ingredient…" autocomplete="off">
+    </div>
+    <div class="chip-row" id="regionChips"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <main>
+    <p class="result-count" id="resultCount"></p>
+    <div class="grid" id="grid"></div>
+    <div class="premium-strip">
+      <div>
+        <strong>Jikoni Premium (coming soon)</strong><br>
+        <span>Offline recipe packs, shopping-list cost estimates, and family recipe submissions.</span>
+      </div>
+      <button type="button" id="premiumBtn">Notify me</button>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-inner" id="overlayInner"></div>
+</div>
+
+
+</div>
+
+<script>
+(function () {
+  var RECIPES = [{"id": "ugali-sukuma", "name": "Ugali na Sukuma Wiki", "region": "Nationwide", "community": "Common across Kenya", "description": "The everyday Kenyan staple \u2014 a firm maize-meal cake served with saut\u00e9ed collard greens.", "costLevel": "Low", "prepTime": "30 min", "servings": 4, "ingredients": ["4 kibaba (cups) maize flour (unga)", "5 cups water", "1 bunch sukuma wiki (collard greens), shredded", "1 onion, chopped", "2 tomatoes, chopped", "3 tbsp cooking oil", "Salt to taste"], "steps": ["Boil water in a heavy sufuria.", "Add maize flour gradually, stirring continuously with a mwiko (wooden spoon) to avoid lumps.", "Keep stirring and pressing until the ugali is firm and pulls away from the sides, about 10-15 minutes.", "Turn out onto a plate, shaping into a dome.", "In a separate pan, heat oil and fry onions until soft.", "Add tomatoes and cook until they break down.", "Add shredded sukuma wiki, salt, and a splash of water. Cover and cook for 5-7 minutes until tender.", "Serve ugali hot alongside the sukuma wiki."], "substitutions": "No sukuma wiki? Use spinach, cabbage, or managu (black nightshade) depending on season.", "tags": ["vegetarian", "staple", "budget"]}, {"id": "nyama-choma", "name": "Nyama Choma", "region": "Nationwide", "community": "Common across Kenya", "description": "Kenya's famous roasted meat, usually goat or beef, cooked slowly over charcoal.", "costLevel": "High", "prepTime": "1.5 hrs", "servings": 6, "ingredients": ["2 kg goat meat or beef, bone-in, cut into large pieces", "Salt to taste", "Optional: a light dry rub of pepper and garlic powder"], "steps": ["Season the meat generously with salt (and dry rub if using) at least 30 minutes before cooking.", "Prepare charcoal and let it burn down to glowing embers, not open flame.", "Place meat on the grill over indirect heat, turning occasionally.", "Roast slowly for 60-90 minutes until tender and charred on the outside, basting occasionally with a little oil if it looks dry.", "Rest for 5 minutes, then chop into bite-sized pieces on a wooden board.", "Serve with kachumbari (tomato-onion salad) and ugali."], "substitutions": "Chicken or pork can be grilled the same way, with shorter cooking time.", "tags": ["meat", "grilling", "celebration"]}, {"id": "kachumbari", "name": "Kachumbari", "region": "Nationwide", "community": "Common across Kenya", "description": "A fresh, tangy tomato and onion salad that accompanies nyama choma and other grilled dishes.", "costLevel": "Low", "prepTime": "10 min", "servings": 4, "ingredients": ["3 tomatoes, diced", "1 red onion, thinly sliced", "1 green chili, chopped (optional)", "Juice of 1 lemon", "A handful of coriander (dhania), chopped", "Salt to taste"], "steps": ["Soak sliced onions in cold water for 5 minutes to soften their sharpness, then drain.", "Combine onions, tomatoes, chili, and coriander in a bowl.", "Add lemon juice and salt, toss well.", "Serve immediately for best freshness."], "substitutions": "Add sliced avocado for a creamier version.", "tags": ["vegetarian", "salad", "budget", "quick"]}, {"id": "mukimo", "name": "Mukimo", "region": "Central Kenya", "community": "Kikuyu", "description": "Mashed potatoes, maize, beans and pumpkin leaves \u2014 a hearty Kikuyu comfort dish.", "costLevel": "Low", "prepTime": "45 min", "servings": 5, "ingredients": ["6 potatoes, peeled and cubed", "2 cups green maize (fresh or dried, boiled soft)", "1 cup njahi (black beans) or ordinary beans, cooked", "2 cups pumpkin leaves (or spinach), chopped", "Salt to taste", "Water for boiling"], "steps": ["Boil potatoes, maize and beans together in salted water until potatoes are soft, about 25 minutes.", "Add chopped pumpkin leaves in the last 5 minutes of boiling.", "Drain excess water, reserving a little.", "Mash everything together with a mwiko until well combined, adding reserved water if too dry.", "Serve hot, traditionally alongside nyama ya ngombe (beef stew)."], "substitutions": "If njahi is unavailable, use any dried bean. Managu or terere can replace pumpkin leaves.", "tags": ["vegetarian", "traditional", "budget"]}, {"id": "mursik", "name": "Mursik", "region": "Rift Valley", "community": "Kalenjin", "description": "Fermented milk traditionally prepared in a specially charred gourd, giving it a smoky, tangy flavor.", "costLevel": "Medium", "prepTime": "2-4 days (fermentation)", "servings": 6, "ingredients": ["2 liters fresh whole milk", "A calabash or gourd (sotet), charred and cleaned with soot from itigo (burnt twigs)"], "steps": ["Char the inside of the gourd by burning special twigs inside it, then scrub the charcoal residue onto the walls to coat it (this gives mursik its signature smoky flavor and dark color).", "Pour fresh milk into the prepared gourd.", "Seal and let it ferment at room temperature for 2 to 4 days, swirling occasionally.", "Once thickened and tangy, it's ready to drink.", "Traditionally served chilled in the same gourd."], "substitutions": "Without a traditional gourd, plain fermentation in a clean container will give a milder version without the smoky note.", "tags": ["dairy", "traditional", "fermented"]}, {"id": "pilau", "name": "Pilau", "region": "Coast", "community": "Swahili", "description": "Fragrant spiced rice cooked with meat, a coastal classic for celebrations and Sunday lunches.", "costLevel": "Medium", "prepTime": "1 hr", "servings": 6, "ingredients": ["4 cups basmati rice, washed", "1 kg beef or goat meat, cubed", "2 onions, sliced", "3 tbsp pilau masala (ground cumin, cardamom, cloves, cinnamon)", "3 tbsp cooking oil or ghee", "4 cups beef stock or water", "2 cloves garlic, minced", "1 tbsp ginger, minced", "Salt to taste"], "steps": ["Heat oil in a large sufuria and fry onions until deep golden brown \u2014 this builds the pilau's color and flavor.", "Add garlic and ginger, fry for 1 minute.", "Add meat and brown on all sides.", "Stir in pilau masala and salt, cook for 2 minutes until fragrant.", "Add stock and bring to a boil, then simmer until meat is tender, about 30 minutes.", "Add washed rice, stir once, cover and cook on low heat until rice is done and liquid is absorbed, about 20 minutes.", "Let it rest covered for 5 minutes before fluffing and serving."], "substitutions": "Chicken works well as a lighter option; vegetable pilau can be made with potatoes and carrots.", "tags": ["rice", "meat", "celebration", "coastal"]}, {"id": "kuku-paka", "name": "Kuku Paka", "region": "Coast", "community": "Swahili", "description": "Chicken cooked in a creamy, spiced coconut sauce, a coastal favorite.", "costLevel": "Medium", "prepTime": "50 min", "servings": 5, "ingredients": ["1 whole chicken, cut into pieces", "2 cups coconut milk", "2 tomatoes, chopped", "1 onion, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp turmeric", "1 tsp curry powder", "2 green chilies, chopped", "Juice of 1 lemon", "Salt to taste", "Cooking oil"], "steps": ["Marinate chicken with lemon juice, salt, and half the garlic-ginger for 20 minutes.", "Grill or pan-fry chicken pieces until lightly browned on the outside (not fully cooked through).", "In a pot, fry onions until soft, add remaining garlic-ginger, turmeric, and curry powder.", "Add tomatoes and cook until softened.", "Pour in coconut milk and bring to a gentle simmer.", "Add the browned chicken pieces and chilies, simmer until chicken is fully cooked and sauce has thickened, about 20 minutes.", "Serve with rice, chapati, or ugali."], "substitutions": "Fish or prawns can replace chicken for a seafood version common along the coast.", "tags": ["meat", "coastal", "coconut"]}, {"id": "mutura", "name": "Mutura", "region": "Nationwide", "community": "Common, originally Kikuyu", "description": "A savory Kenyan-style sausage made from minced meat, blood, and spices, grilled over charcoal.", "costLevel": "Medium", "prepTime": "1 hr", "servings": 6, "ingredients": ["1 kg minced beef or goat meat (with some offal, optional)", "Fresh animal intestine casing, cleaned thoroughly", "1 cup blood (optional, traditional version)", "1 onion, finely chopped", "2 green chilies, finely chopped", "Salt and pepper to taste", "A handful of coriander, chopped"], "steps": ["Mix minced meat with onion, chilies, coriander, salt, and pepper. Add blood if using.", "Carefully stuff the mixture into the cleaned intestine casing, tying off sections with string.", "Prick the casing lightly with a needle in a few places to prevent bursting.", "Boil the stuffed casing in water for about 30 minutes until mostly cooked.", "Finish by grilling over charcoal until the outside is charred and slightly crisp.", "Slice into rounds and serve with kachumbari."], "substitutions": "A simplified version skips the blood and uses only well-seasoned minced meat.", "tags": ["meat", "street-food", "grilling"]}, {"id": "ingokho", "name": "Ingokho (Luhya-style Chicken Stew)", "region": "Western Kenya", "community": "Luhya", "description": "A rustic, deeply savory chicken stew, often made with free-range (kienyeji) chicken.", "costLevel": "Medium", "prepTime": "1.5 hrs", "servings": 5, "ingredients": ["1 kienyeji (free-range) chicken, cut into pieces", "2 onions, chopped", "3 tomatoes, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "2 tbsp cooking oil", "2 cups water or chicken stock", "Salt to taste", "Fresh coriander for garnish"], "steps": ["Heat oil in a sufuria and fry onions until golden.", "Add garlic and ginger, cook for 1 minute.", "Add chicken pieces and brown on all sides, about 10 minutes.", "Stir in tomatoes and cook until they break down into a thick sauce.", "Add water or stock, season with salt, cover and simmer on low heat for 45-60 minutes until chicken is tender (kienyeji chicken takes longer than broiler chicken).", "Garnish with coriander and serve with ugali or rice."], "substitutions": "Broiler chicken can be used for a quicker version, reducing simmer time to 25-30 minutes.", "tags": ["meat", "traditional", "stew"]}, {"id": "managu-stew", "name": "Managu na Nyama", "region": "Western & Nyanza", "community": "Luo and Luhya", "description": "Black nightshade (managu) cooked with meat or groundnut sauce \u2014 nutritious and slightly bitter-savory.", "costLevel": "Low", "prepTime": "40 min", "servings": 4, "ingredients": ["1 bunch managu (black nightshade), washed and chopped", "300g beef or omena (dried fish), optional", "1 onion, chopped", "2 tomatoes, chopped", "2 tbsp ground groundnuts (peanuts), optional", "2 tbsp cooking oil", "Salt to taste"], "steps": ["If using beef, boil until tender first and set aside with its stock.", "Heat oil, fry onions until soft, then add tomatoes and cook down.", "Add the cooked meat (or omena) and a splash of stock.", "Add managu and simmer for 10-15 minutes until wilted and tender.", "Stir in ground groundnuts if using, for a creamier, richer sauce.", "Season with salt and serve with ugali."], "substitutions": "Terere (amaranth) or spinach can substitute managu if unavailable.", "tags": ["vegetarian-option", "traditional", "budget"]}, {"id": "omena-tomato", "name": "Omena kwa Nyanya", "region": "Nyanza (Lake Victoria)", "community": "Luo", "description": "Small dried silver fish from Lake Victoria cooked in a rich tomato sauce \u2014 an affordable protein source.", "costLevel": "Low", "prepTime": "25 min", "servings": 4, "ingredients": ["2 cups dried omena (silver cyprinid), cleaned and soaked briefly", "2 onions, chopped", "3 tomatoes, chopped", "2 tbsp cooking oil", "1 green chili (optional)", "Salt to taste"], "steps": ["Soak omena in warm water for 10 minutes, then drain and rinse to remove excess salt/sand.", "Heat oil and fry onions until golden.", "Add tomatoes and chili, cook until a thick sauce forms.", "Add the drained omena and a splash of water.", "Simmer for 10 minutes, stirring gently to avoid breaking the fish too much.", "Season with salt and serve with ugali or rice."], "substitutions": "Fresh tilapia or dagaa can be used similarly if omena isn't available.", "tags": ["fish", "budget", "protein"]}, {"id": "chapati", "name": "Chapati", "region": "Nationwide", "community": "Common across Kenya", "description": "Soft, layered flatbread, a beloved accompaniment to stews and beans across the country.", "costLevel": "Low", "prepTime": "1 hr (with resting)", "servings": 8, "ingredients": ["4 cups wheat flour", "1 tsp salt", "2 tbsp sugar (optional, for softness)", "3 tbsp cooking oil, plus more for frying and rolling", "1.5 cups warm water (approx.)"], "steps": ["Mix flour, salt, and sugar in a bowl.", "Add oil and rub into the flour, then gradually add warm water, kneading into a soft, smooth dough.", "Cover and rest the dough for 20-30 minutes.", "Divide into 8 balls. Roll each ball thin, brush with oil, and roll up into a coil, then flatten and roll out again \u2014 this creates the signature layers.", "Rest rolled-out chapatis for 10 minutes.", "Fry on a hot, lightly oiled flat pan (ideally a chapati pan), flipping until golden brown spots appear on both sides and it's cooked through, 2-3 minutes per side.", "Stack and cover with a cloth to keep soft."], "substitutions": "Whole wheat flour can be used for a healthier version, though texture will be denser.", "tags": ["vegetarian", "bread", "staple"]}, {"id": "githeri", "name": "Githeri", "region": "Central & Nationwide", "community": "Kikuyu, widely adopted nationwide", "description": "A simple, filling one-pot dish of boiled maize and beans, often dressed up with vegetables.", "costLevel": "Low", "prepTime": "1 hr (less with pre-soaked beans)", "servings": 5, "ingredients": ["2 cups dried maize (or 1 can/packet pre-cooked)", "1 cup dried beans (or 1 can pre-cooked)", "1 onion, chopped", "2 tomatoes, chopped", "1 carrot, diced (optional)", "2 tbsp cooking oil", "Salt to taste"], "steps": ["Soak maize and beans overnight, then boil together until soft, about 1-1.5 hours (less if using pre-cooked/canned).", "In a separate pan, heat oil and fry onions until soft.", "Add tomatoes and carrot, cook until softened.", "Mix in the boiled maize and beans along with a little of their cooking liquid.", "Simmer together for 10 minutes to blend flavors, season with salt.", "Serve as is, or mash slightly for a dish known as 'mutura wa githeri'-style texture."], "substitutions": "Add avocado on top for a modern 'githeri with guacamole' twist popular with students.", "tags": ["vegetarian", "budget", "staple"]}, {"id": "biryani", "name": "Biryani", "region": "Coast & Nationwide", "community": "Swahili, with Indian influence", "description": "A richly spiced, layered rice dish with deeply caramelized onions, popular at coastal celebrations.", "costLevel": "Medium", "prepTime": "1.5 hrs", "servings": 6, "ingredients": ["4 cups basmati rice, soaked 30 minutes", "1 kg chicken or beef, cubed", "4 onions, thinly sliced (half for frying crisp, half for the sauce)", "3 tbsp biryani masala", "1/2 cup plain yogurt", "3 tomatoes, chopped", "2 tbsp tomato paste", "Oil for deep-frying onions", "Saffron or a pinch of yellow food coloring soaked in warm milk", "Fresh coriander and mint, chopped", "Salt to taste"], "steps": ["Deep-fry half the sliced onions until dark golden and crisp. Set aside \u2014 these go on top later.", "In the same oil, fry the remaining onions until soft, then add meat and brown.", "Add tomatoes, tomato paste, biryani masala, yogurt, and salt. Simmer until meat is tender and sauce thickens, about 30-40 minutes.", "Separately, parboil the soaked rice in salted water until about 70% cooked, then drain.", "Layer the rice over the meat sauce in the same pot, sprinkle with fried onions, coriander, mint, and the saffron milk.", "Cover tightly and cook on very low heat for 20-25 minutes to steam through (a technique called 'dum').", "Gently fold layers together before serving."], "substitutions": "Use a pressure cooker to speed up the meat-cooking stage.", "tags": ["rice", "meat", "celebration", "coastal"]}, {"id": "mandazi", "name": "Mandazi", "region": "Nationwide", "community": "Common, strong coastal roots", "description": "Slightly sweet, pillowy fried dough triangles \u2014 a favorite breakfast snack with tea.", "costLevel": "Low", "prepTime": "1.5 hrs (with resting)", "servings": 10, "ingredients": ["4 cups wheat flour", "1/2 cup sugar", "1 tsp cardamom powder (iliki)", "2 tsp baking powder", "1 cup coconut milk (or regular milk)", "2 tbsp melted butter or oil", "Oil for deep frying", "A pinch of salt"], "steps": ["Mix flour, sugar, cardamom, baking powder, and salt in a bowl.", "Add melted butter and coconut milk, mixing into a soft, slightly sticky dough.", "Knead for 5-8 minutes until smooth, then cover and rest for 45-60 minutes.", "Roll out dough to about 1cm thickness and cut into triangles.", "Heat oil to medium (not too hot, or mandazi will brown outside while staying raw inside).", "Fry triangles in batches until golden brown and puffed, turning once, about 3-4 minutes per side.", "Drain on paper towels and serve warm with chai."], "substitutions": "Regular milk and a little vanilla can replace coconut milk for a non-coastal version.", "tags": ["vegetarian", "snack", "breakfast", "sweet"]}, {"id": "matoke", "name": "Matoke (Plantain Stew)", "region": "Western Kenya", "community": "Luhya and border communities near Uganda", "description": "Green bananas (plantains) stewed until soft in a savory tomato-onion sauce.", "costLevel": "Low", "prepTime": "40 min", "servings": 5, "ingredients": ["8-10 green bananas (matoke), peeled and cut into chunks", "1 onion, chopped", "2 tomatoes, chopped", "2 tbsp cooking oil", "1 tsp curry powder (optional)", "2 cups water or beef stock", "Salt to taste"], "steps": ["Peel matoke carefully (oiling your hands helps prevent staining) and cut into chunks.", "Heat oil, fry onions until soft, then add tomatoes and curry powder, cooking until a sauce forms.", "Add the matoke chunks and stock/water, enough to mostly cover.", "Cover and simmer for 20-25 minutes until matoke is soft but still holds its shape, stirring occasionally.", "Season with salt and serve as a main dish or side to meat stew."], "substitutions": "Add pieces of beef or smoked fish directly into the stew for a heartier one-pot meal.", "tags": ["vegetarian-option", "traditional", "budget"]}, {"id": "viazi-karai", "name": "Viazi Karai", "region": "Coast", "community": "Swahili", "description": "Spiced potato slices coated in a turmeric-chickpea batter and deep-fried \u2014 a popular coastal street snack.", "costLevel": "Low", "prepTime": "40 min", "servings": 4, "ingredients": ["4 potatoes, peeled and sliced into rounds, parboiled", "1 cup chickpea flour (besan)", "1/2 tsp turmeric", "1/2 tsp chili powder", "1/2 tsp cumin powder", "Water as needed", "Oil for deep frying", "Salt to taste"], "steps": ["Parboil potato slices until just tender but not falling apart, then drain and cool slightly.", "Mix chickpea flour, turmeric, chili powder, cumin, and salt with enough water to form a smooth, thick batter.", "Heat oil for deep frying.", "Dip each potato slice into the batter, coating well.", "Fry in batches until golden and crisp, about 3-4 minutes per side.", "Drain and serve hot with a tamarind or chili dip."], "substitutions": "Sweet potatoes can be used instead of regular potatoes for a slightly sweeter version.", "tags": ["vegetarian", "street-food", "snack"]}, {"id": "irio", "name": "Irio", "region": "Central Kenya", "community": "Kikuyu", "description": "Mashed potatoes, green peas, and maize, a lighter cousin of mukimo often served alongside roast meat.", "costLevel": "Low", "prepTime": "40 min", "servings": 5, "ingredients": ["6 potatoes, peeled and cubed", "2 cups fresh green peas", "1 cup green maize kernels", "Salt to taste", "Water for boiling"], "steps": ["Boil potatoes, peas, and maize together in salted water until soft, about 20-25 minutes.", "Drain, reserving a little of the cooking water.", "Mash together with a mwiko until smooth but still slightly chunky, adding reserved water as needed.", "Shape into a mound and serve hot with nyama choma or stew."], "substitutions": "Frozen peas and canned green maize work well when fresh is unavailable.", "tags": ["vegetarian", "traditional", "budget"]}, {"id": "matumbo", "name": "Matumbo", "region": "Nationwide", "community": "Common across Kenya", "description": "Tripe and offal slow-cooked into a rich, savory stew, a favorite at local eateries (hotelis).", "costLevel": "Low", "prepTime": "1.5 hrs", "servings": 5, "ingredients": ["1 kg beef tripe and offal, cleaned and cut into pieces", "2 onions, chopped", "3 tomatoes, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "2 tbsp cooking oil", "1 tsp curry powder", "Water as needed", "Salt to taste"], "steps": ["Boil the tripe and offal in water until tender, about 45-60 minutes, then drain and cut into bite-sized pieces.", "Heat oil, fry onions until golden, then add garlic and ginger.", "Add tomatoes and curry powder, cooking until a thick sauce forms.", "Add the cooked tripe and a cup of its cooking liquid.", "Simmer for 20 minutes until the sauce thickens and clings to the meat.", "Season with salt and serve with ugali."], "substitutions": "A pressure cooker cuts the initial tripe-boiling time significantly.", "tags": ["meat", "offal", "budget"]}, {"id": "samaki-kupaka", "name": "Samaki wa Kupaka", "region": "Coast", "community": "Swahili", "description": "Whole fish marinated in spices, grilled, then basted with a thick coconut sauce.", "costLevel": "Medium", "prepTime": "1 hr", "servings": 4, "ingredients": ["1 whole tilapia or snapper, cleaned", "2 cups coconut milk", "1 onion, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp turmeric", "1 tbsp tamarind paste", "Juice of 1 lemon", "Salt and pepper to taste", "Cooking oil"], "steps": ["Score the fish and rub with lemon juice, salt, and half the garlic-ginger. Marinate 20 minutes.", "Grill the fish over charcoal until mostly cooked, turning once.", "Meanwhile, simmer coconut milk with onion, remaining garlic-ginger, turmeric, and tamarind until it thickens into a sauce.", "Baste the grilled fish generously with the coconut sauce and return briefly to the grill to absorb the flavor.", "Serve with the remaining sauce on the side, with rice or ugali."], "substitutions": "Fish fillets can replace a whole fish for a quicker version.", "tags": ["fish", "coastal", "grilling", "coconut"]}, {"id": "bhajia", "name": "Bhajia", "region": "Coast & Nationwide", "community": "Swahili, with Indian influence", "description": "Spiced potato slices in a chickpea-flour batter, deep-fried into a crisp, golden street snack.", "costLevel": "Low", "prepTime": "35 min", "servings": 4, "ingredients": ["4 potatoes, peeled and thinly sliced", "1.5 cups chickpea flour (besan)", "1 tsp turmeric", "1 tsp chili powder", "1/2 tsp cumin seeds", "Water as needed", "Oil for deep frying", "Salt to taste"], "steps": ["Mix chickpea flour with turmeric, chili powder, cumin, and salt.", "Add water gradually to form a smooth batter, similar in thickness to pancake batter.", "Heat oil for deep frying.", "Dip potato slices into the batter and fry in batches until golden and crisp, about 3 minutes per side.", "Drain on paper towels and serve hot with tomato kachumbari or a chili-tamarind dip."], "substitutions": "Sliced aubergine or onion rings can be battered and fried the same way.", "tags": ["vegetarian", "street-food", "snack"]}, {"id": "samosa", "name": "Kenyan Samosa", "region": "Nationwide", "community": "Common, Indian-Swahili influence", "description": "Crisp triangular pastries filled with spiced minced meat or vegetables, a staple at every Kenyan gathering.", "costLevel": "Low", "prepTime": "1.5 hrs", "servings": 12, "ingredients": ["2 cups wheat flour (for the pastry)", "500g minced beef (or mixed vegetables for a vegetarian filling)", "1 onion, finely chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp curry powder", "1/2 tsp garam masala", "Fresh coriander, chopped", "Oil for deep frying", "Flour-water paste for sealing", "Salt to taste"], "steps": ["Make a stiff dough from flour, a little oil, salt, and water. Rest for 20 minutes, then roll thin and cut into strips.", "Fry minced beef with onion, garlic, ginger, curry powder, and garam masala until fully cooked and dry (not saucy). Stir in coriander and cool.", "Fold each pastry strip into a cone, fill with the meat mixture, and fold over into a triangle, sealing the edge with flour paste.", "Heat oil for deep frying over medium heat.", "Fry samosas in batches until deep golden and crisp, about 4-5 minutes, turning occasionally.", "Drain and serve hot with a chili or tamarind dip."], "substitutions": "Ready-made spring roll pastry can replace homemade dough for a faster version.", "tags": ["meat", "street-food", "snack", "fried"]}, {"id": "nyoyo", "name": "Nyoyo", "region": "Eastern & Central Kenya", "community": "Kamba and Kikuyu", "description": "A simple soup of boiled maize and beans, often enriched with a little milk or vegetables.", "costLevel": "Low", "prepTime": "1 hr (less with pre-soaked beans)", "servings": 4, "ingredients": ["2 cups dried whole maize kernels", "1 cup dried beans", "1 onion, chopped", "1 tomato, chopped", "A splash of milk (optional)", "2 tbsp cooking oil", "Salt to taste"], "steps": ["Soak maize and beans overnight, then boil together until soft, about 1-1.5 hours.", "In a separate pan, fry onion and tomato in oil until softened.", "Stir the fried onion-tomato mixture into the boiled maize and beans along with some of the cooking liquid.", "Add a splash of milk if desired for a creamier finish, and simmer for 5 more minutes.", "Season with salt and serve warm as a light meal or side."], "substitutions": "Green vegetables such as spinach can be stirred in for extra nutrition.", "tags": ["vegetarian", "budget", "soup"]}, {"id": "terere-karanga", "name": "Terere na Karanga", "region": "Nationwide", "community": "Common across Kenya", "description": "Amaranth greens cooked with a rich groundnut (peanut) sauce.", "costLevel": "Low", "prepTime": "30 min", "servings": 4, "ingredients": ["1 bunch terere (amaranth greens), washed and chopped", "1/2 cup ground roasted groundnuts (peanuts)", "1 onion, chopped", "1 tomato, chopped", "2 tbsp cooking oil", "Water as needed", "Salt to taste"], "steps": ["Heat oil and fry onion until soft, then add tomato and cook until it breaks down.", "Mix ground groundnuts with a little water to form a smooth paste, then stir into the pan.", "Add the chopped terere and a splash of water.", "Cover and simmer for 10-12 minutes until the greens are tender and the sauce has thickened.", "Season with salt and serve with ugali."], "substitutions": "Spinach, managu, or kunde leaves can replace terere.", "tags": ["vegetarian", "traditional", "budget"]}, {"id": "wali-nazi", "name": "Wali wa Nazi", "region": "Coast", "community": "Swahili", "description": "Fragrant coconut rice, a staple side at the coast, pairing well with fish or bean stews.", "costLevel": "Low", "prepTime": "35 min", "servings": 5, "ingredients": ["3 cups rice, washed", "2.5 cups coconut milk", "1 cup water", "1 onion, sliced (optional, for added flavor)", "Salt to taste"], "steps": ["If using onion, lightly fry it in a little oil until soft.", "Add coconut milk and water to the pot and bring to a boil.", "Add the washed rice and salt, stir once.", "Cover and simmer on low heat until the rice is tender and liquid is absorbed, about 20 minutes.", "Let rest covered for 5 minutes, then fluff before serving."], "substitutions": "Reduce coconut milk slightly and add a cinnamon stick for a more fragrant version.", "tags": ["vegetarian", "rice", "coastal", "coconut"]}, {"id": "mahamri", "name": "Mahamri", "region": "Coast", "community": "Swahili", "description": "Yeasted, lightly sweet coconut-milk pastries, puffier and softer than mandazi, usually eaten with tea or bean stew.", "costLevel": "Low", "prepTime": "2 hrs (with rising)", "servings": 12, "ingredients": ["4 cups wheat flour", "1/2 cup sugar", "1 tsp active dry yeast", "1 tsp cardamom powder", "1 cup coconut milk, warmed", "2 tbsp melted butter", "Oil for deep frying", "A pinch of salt"], "steps": ["Dissolve yeast in a little of the warm coconut milk with a pinch of sugar, let sit for 10 minutes until foamy.", "Mix flour, remaining sugar, cardamom, and salt. Add the yeast mixture, remaining coconut milk, and melted butter.", "Knead into a soft dough, cover, and let rise for 1-1.5 hours until doubled.", "Roll out and cut into triangles or diamonds.", "Let the cut pieces rest for 15-20 minutes.", "Heat oil to medium and fry until golden and puffed, turning once, about 3-4 minutes per side.", "Serve warm with chai or a bean stew like mbaazi."], "substitutions": "Instant yeast can be mixed directly into the flour, skipping the proofing step.", "tags": ["vegetarian", "snack", "breakfast", "sweet", "coastal"]}, {"id": "uji", "name": "Uji", "region": "Nationwide", "community": "Common across Kenya", "description": "A smooth, slightly fermented porridge made from millet, sorghum, or maize flour, a classic breakfast and school snack.", "costLevel": "Low", "prepTime": "20 min (plus optional overnight fermentation)", "servings": 4, "ingredients": ["1 cup millet or sorghum flour (or a mix with maize flour)", "4 cups water", "Sugar to taste", "A squeeze of lemon (optional, if not fermenting)"], "steps": ["Mix the flour with a little cold water to form a smooth paste, free of lumps.", "For a fermented version, let this paste sit covered overnight at room temperature.", "Bring the remaining water to a boil, then slowly whisk in the flour paste.", "Cook over medium heat, stirring constantly, until it thickens into a smooth, pourable porridge, about 10 minutes.", "Sweeten to taste and serve warm in a cup."], "substitutions": "Plain maize flour can be used alone, though the flavor will be milder.", "tags": ["vegetarian", "breakfast", "budget", "porridge"]}, {"id": "supu", "name": "Supu ya Mbuzi", "region": "Nationwide", "community": "Common across Kenya", "description": "A warming goat (or beef) bone soup, often served at breakfast or after a long day, believed to be restorative.", "costLevel": "Medium", "prepTime": "2 hrs", "servings": 5, "ingredients": ["1 kg goat bones and meat trimmings (leg or head pieces)", "1 onion, chopped", "2 tomatoes, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp dhania-jeera (coriander-cumin) powder", "Water to cover", "Fresh coriander, chopped", "Salt to taste"], "steps": ["Place the goat bones and meat in a large pot and cover with water.", "Bring to a boil, skimming off any foam, then reduce to a gentle simmer.", "Add onion, tomatoes, garlic, ginger, and dhania-jeera powder.", "Simmer for 1.5-2 hours until the meat is falling-off-the-bone tender and the broth is rich.", "Season with salt, garnish with fresh coriander, and serve hot in a mug or bowl."], "substitutions": "Beef marrow bones work well in place of goat for a similarly rich broth.", "tags": ["meat", "soup", "traditional"]}, {"id": "mbaazi-nazi", "name": "Mbaazi za Nazi", "region": "Coast", "community": "Swahili", "description": "Pigeon peas simmered in coconut milk, a classic coastal breakfast pairing for mahamri or chapati.", "costLevel": "Low", "prepTime": "1 hr (less with pre-cooked peas)", "servings": 4, "ingredients": ["2 cups pigeon peas (mbaazi), soaked and boiled until soft", "2 cups coconut milk", "1 onion, chopped", "2 tomatoes, chopped", "1 green chili, chopped", "2 tbsp cooking oil", "Salt to taste"], "steps": ["Heat oil and fry onion until soft, then add tomatoes and chili, cooking until it forms a light sauce.", "Add the boiled pigeon peas along with a little of their cooking liquid.", "Pour in the coconut milk and bring to a gentle simmer.", "Cook for 15-20 minutes until the sauce thickens slightly, stirring occasionally.", "Season with salt and serve with mahamri, chapati, or plain bread."], "substitutions": "Canned pigeon peas can replace dried ones to save time.", "tags": ["vegetarian", "breakfast", "coastal", "coconut"]}, {"id": "ndengu", "name": "Ndengu (Green Gram Stew)", "region": "Eastern Kenya", "community": "Kamba and Meru", "description": "A hearty stew of green gram (mung beans) in a tomato sauce, a common budget-friendly lunch across the country.", "costLevel": "Low", "prepTime": "50 min", "servings": 4, "ingredients": ["2 cups green gram (ndengu), soaked for a few hours", "1 onion, chopped", "2 tomatoes, chopped", "2 cloves garlic, minced", "1 tsp curry powder", "2 tbsp cooking oil", "Water as needed", "Salt to taste"], "steps": ["Boil the soaked green gram in water until tender, about 25-30 minutes.", "Heat oil, fry onion until golden, then add garlic and curry powder.", "Add tomatoes and cook until they break down into a thick sauce.", "Stir in the cooked green gram along with some of its cooking liquid.", "Simmer for 10 minutes to let the flavors combine, season with salt.", "Serve with ugali, rice, or chapati."], "substitutions": "A pinch of baking soda while boiling can soften the green gram faster.", "tags": ["vegetarian", "budget", "stew"]}, {"id": "kaimati", "name": "Kaimati", "region": "Coast", "community": "Swahili", "description": "Small, deep-fried dough balls soaked in a fragrant sugar syrup, a coastal sweet treat for celebrations.", "costLevel": "Low", "prepTime": "2 hrs (with rising)", "servings": 10, "ingredients": ["2 cups wheat flour", "1 tsp active dry yeast", "2 tbsp sugar", "1 cup warm water (approx.)", "1/2 tsp cardamom powder", "Oil for deep frying", "For the syrup: 1 cup sugar, 1/2 cup water, a few saffron strands or a squeeze of lemon"], "steps": ["Dissolve yeast and sugar in warm water, let sit until foamy, about 10 minutes.", "Mix with flour and cardamom to form a thick, slightly sticky batter (looser than chapati dough).", "Cover and let rise for 1-1.5 hours until bubbly.", "Meanwhile, make the syrup by simmering sugar, water, and saffron or lemon until slightly thickened. Set aside to cool.", "Heat oil for deep frying. Scoop small portions of batter with a wet spoon and drop into the hot oil.", "Fry until golden brown and cooked through, turning occasionally, about 4 minutes.", "Drain briefly, then dip or drizzle warm kaimati with the cooled syrup before serving."], "substitutions": "Honey can replace the sugar syrup for a different flavor note.", "tags": ["vegetarian", "sweet", "coastal", "celebration"]}, {"id": "mahindi-choma", "name": "Mahindi Choma", "region": "Nationwide", "community": "Common across Kenya", "description": "Roasted maize on the cob, a popular roadside and rainy-season snack.", "costLevel": "Low", "prepTime": "20 min", "servings": 4, "ingredients": ["4 whole maize cobs, husked", "Salt", "A wedge of lemon or lime (optional)", "Chili powder (optional)"], "steps": ["Prepare charcoal or an open flame and let it burn down to steady embers.", "Place the maize cobs directly over the heat, turning frequently.", "Roast for 12-15 minutes, turning regularly, until kernels are charred in spots and tender.", "Rub lightly with salt (and a squeeze of lemon or chili powder if using) while still hot.", "Serve immediately, held by the husk or a stick."], "substitutions": "A stovetop grill pan can substitute for charcoal, though the smoky flavor will be milder.", "tags": ["vegetarian", "snack", "budget", "street-food"]}, {"id": "saga-murere", "name": "Saga (Slippery Greens)", "region": "Nyanza (Lake Victoria)", "community": "Luo", "description": "A traditional slightly mucilaginous green vegetable dish, often cooked simply to let its distinct texture and flavor shine.", "costLevel": "Low", "prepTime": "25 min", "servings": 4, "ingredients": ["1 bunch saga (jute mallow) or similar slippery greens, washed and chopped", "1 onion, chopped", "1 tomato, chopped", "2 tbsp cooking oil", "A pinch of bicarbonate of soda (optional, traditional)", "Water as needed", "Salt to taste"], "steps": ["Heat oil and fry onion until soft, then add tomato and cook until it breaks down.", "Add the chopped greens along with a small splash of water.", "Cover and simmer for 8-10 minutes, stirring occasionally, until the greens soften into their characteristic slightly slippery texture.", "Season with salt and serve with ugali or alongside fish."], "substitutions": "Okra can give a similar texture if saga is unavailable.", "tags": ["vegetarian", "traditional", "budget"]}, {"id": "bariis-iskukaris", "name": "Bariis Iskukaris", "region": "North Eastern Kenya", "community": "Somali", "description": "A fragrant spiced rice dish cooked with meat and vegetables, a centerpiece of Somali-Kenyan celebrations.", "costLevel": "Medium", "prepTime": "1.5 hrs", "servings": 6, "ingredients": ["4 cups basmati rice, soaked 30 minutes", "1 kg goat or beef, cubed", "2 onions, chopped", "2 carrots, grated", "3 tbsp xawaash (Somali spice blend) or a mix of cumin, coriander, cardamom, and cinnamon", "3 tbsp cooking oil", "4 cups water or stock", "Raisins (optional)", "Salt to taste"], "steps": ["Heat oil in a large pot and fry onions until golden.", "Add meat and brown on all sides, then stir in the spice blend.", "Add water or stock, cover, and simmer until the meat is tender, about 40-50 minutes.", "Stir in grated carrots and raisins if using.", "Add the soaked rice, stir once, cover, and cook on low heat until the rice is tender and liquid is absorbed, about 20 minutes.", "Rest covered for 5 minutes before fluffing and serving."], "substitutions": "A standard curry powder can substitute if xawaash is unavailable, though the flavor profile will differ slightly.", "tags": ["rice", "meat", "celebration"]}, {"id": "kitumbua", "name": "Kitumbua", "region": "Coast", "community": "Swahili", "description": "Small, fluffy rice-and-coconut cakes, fried on a flat pan until golden, a popular breakfast treat.", "costLevel": "Low", "prepTime": "4 hrs (with soaking and fermentation)", "servings": 10, "ingredients": ["2 cups rice, soaked for 3-4 hours", "1 cup coconut milk", "1/4 cup sugar", "1/2 tsp active dry yeast or a pinch of baking soda", "A pinch of salt", "Oil for frying"], "steps": ["Drain the soaked rice and blend with coconut milk until completely smooth.", "Stir in sugar, yeast (or baking soda), and salt.", "Cover and let the batter rest in a warm place for about an hour until slightly bubbly.", "Heat a lightly oiled flat pan with small round indentations (or a regular flat pan for free-form cakes).", "Pour small portions of batter and fry until golden on both sides, 2-3 minutes per side.", "Serve warm with tea."], "substitutions": "A blender-smooth rice flour batter can replace whole soaked rice in a pinch.", "tags": ["vegetarian", "breakfast", "coastal", "snack"]}, {"id": "mchuzi-samaki", "name": "Mchuzi wa Samaki", "region": "Coast & Nyanza", "community": "Swahili and Luo", "description": "A tomato-based fish curry, with coastal versions leaning on coconut and lakeside versions kept lighter.", "costLevel": "Medium", "prepTime": "40 min", "servings": 4, "ingredients": ["4 fish steaks or a whole small fish, cut into pieces", "2 onions, chopped", "3 tomatoes, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp curry powder", "1 cup coconut milk (optional, for a coastal version)", "2 tbsp cooking oil", "Fresh coriander, chopped", "Salt to taste"], "steps": ["Season fish lightly with salt and set aside.", "Heat oil, fry onions until soft, then add garlic, ginger, and curry powder.", "Add tomatoes and cook until they break down into a thick sauce.", "If using coconut milk, stir it in now and bring to a gentle simmer.", "Carefully add the fish pieces, spooning sauce over them, and simmer for 12-15 minutes until the fish is cooked through.", "Garnish with coriander and serve with ugali or rice."], "substitutions": "Omit coconut milk and add a splash of water for a lighter, tangier lakeside-style version.", "tags": ["fish", "stew", "coastal"]}, {"id": "ugali-mtama", "name": "Ugali wa Mtama", "region": "Rift Valley & Western Kenya", "community": "Kalenjin and Luhya", "description": "A denser, earthier ugali made from millet or sorghum flour instead of maize, valued for its nutrition.", "costLevel": "Low", "prepTime": "25 min", "servings": 4, "ingredients": ["3 cups millet or sorghum flour (mtama)", "4-5 cups water", "Salt (optional)"], "steps": ["Boil water in a heavy sufuria.", "Gradually add the millet or sorghum flour, stirring continuously to avoid lumps.", "Keep stirring and pressing with a mwiko; this flour tends to thicken faster and denser than maize flour.", "Cook for 10-12 minutes until firm and well cooked through.", "Turn out onto a plate, shaping into a dome, and serve with vegetables, mursik, or a meat stew."], "substitutions": "Mixing half maize flour with half millet flour gives a milder flavor and softer texture for those new to it.", "tags": ["vegetarian", "staple", "traditional"]}, {"id": "chapati-mayai", "name": "Chapati Mayai", "region": "Nationwide", "community": "Common, popular street food", "description": "A soft chapati fried together with a seasoned egg mixture, folded or rolled for a filling street-food breakfast.", "costLevel": "Low", "prepTime": "20 min (using pre-made chapati)", "servings": 2, "ingredients": ["2 cooked chapatis", "2 eggs", "1/2 onion, finely chopped", "1/2 tomato, finely chopped", "A pinch of chili powder (optional)", "Cooking oil", "Salt to taste"], "steps": ["Beat the eggs with onion, tomato, chili powder, and salt.", "Heat a little oil on a flat pan and pour in the egg mixture, spreading it thin like an omelet.", "Before the egg fully sets, lay a chapati on top and press gently so it sticks to the egg.", "Flip the whole thing over and cook briefly on the other side.", "Repeat with the second chapati and egg portion, then roll or fold each one up.", "Serve warm, often with a chili sauce or kachumbari on the side."], "substitutions": "Add chopped cooked sausage or leftover vegetables into the egg mixture for extra filling.", "tags": ["vegetarian-option", "street-food", "breakfast", "budget"]}, {"id": "ugali-mayai", "name": "Ugali Mayai", "region": "Nationwide", "community": "Common, student and budget favorite", "description": "A no-frills dish of ugali served with a simple fried or scrambled egg, loved by students for being cheap and filling.", "costLevel": "Low", "prepTime": "25 min", "servings": 2, "ingredients": ["2 cups maize flour", "2.5 cups water", "2-3 eggs", "1/2 onion, chopped (optional)", "Cooking oil", "Salt to taste"], "steps": ["Prepare the ugali as usual: boil water, stir in maize flour gradually, and cook until firm, about 10-12 minutes.", "While the ugali cooks, heat a little oil in a pan and fry the onion if using.", "Beat the eggs with salt and pour into the pan, scrambling or frying as preferred.", "Serve the egg alongside or on top of the ugali."], "substitutions": "A spoon of sukuma wiki on the side turns this into a more balanced plate.", "tags": ["vegetarian", "budget", "staple"]}, {"id": "kunde", "name": "Kunde (Cowpea Leaves Stew)", "region": "Western Kenya & Nyanza", "community": "Luhya and Luo", "description": "Cowpea leaves cooked down into a soft, savory stew, sometimes enriched with milk or groundnuts.", "costLevel": "Low", "prepTime": "30 min", "servings": 4, "ingredients": ["1 bunch kunde (cowpea leaves), washed and chopped", "1 onion, chopped", "1 tomato, chopped", "2 tbsp cooking oil", "A splash of milk (optional)", "Water as needed", "Salt to taste"], "steps": ["Heat oil and fry onion until soft, then add tomato and cook until it breaks down.", "Add the chopped kunde leaves and a small splash of water.", "Cover and simmer for 10-12 minutes until the leaves are tender.", "Stir in milk if using, for a creamier finish, and simmer for another 2 minutes.", "Season with salt and serve with ugali."], "substitutions": "Managu or terere can be mixed in for a blended greens dish.", "tags": ["vegetarian", "traditional", "budget"]}, {"id": "mbuzi-fry", "name": "Mbuzi Fry", "region": "Nationwide", "community": "Common, strong Maasai and pastoralist roots", "description": "Goat meat fried until deeply browned and slightly crisp at the edges, often served with a dry spice rub rather than a sauce.", "costLevel": "High", "prepTime": "1 hr", "servings": 5, "ingredients": ["1 kg goat meat, bone-in, cut into small pieces", "1 onion, sliced", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp black pepper", "3 tbsp cooking oil", "Salt to taste"], "steps": ["Boil the goat meat with a little salt until tender, about 30-40 minutes, then drain well.", "Heat oil in a wide pan and fry onion, garlic, and ginger until fragrant.", "Add the boiled meat and fry on fairly high heat, stirring occasionally, until browned and slightly crisp at the edges, about 15-20 minutes.", "Season with black pepper and more salt if needed.", "Serve hot with kachumbari and ugali or chapati."], "substitutions": "Beef can be used in place of goat, though the flavor will be milder.", "tags": ["meat", "traditional"]}, {"id": "pweza-nazi", "name": "Pweza wa Nazi", "region": "Coast", "community": "Swahili", "description": "Octopus simmered until tender in a spiced coconut sauce, a coastal delicacy.", "costLevel": "High", "prepTime": "1 hr", "servings": 4, "ingredients": ["1 kg octopus, cleaned and cut into pieces", "2 cups coconut milk", "1 onion, chopped", "2 tomatoes, chopped", "2 cloves garlic, minced", "1 tbsp ginger, minced", "1 tsp curry powder", "2 tbsp cooking oil", "Salt to taste"], "steps": ["Boil the octopus in water for 20-30 minutes until tender (tenderize by boiling before frying, as octopus can be tough).", "Drain and cut into bite-sized pieces.", "Heat oil, fry onion until soft, then add garlic, ginger, and curry powder.", "Add tomatoes and cook until they break down into a sauce.", "Stir in the coconut milk and the cooked octopus, simmering for 15-20 minutes until the sauce thickens.", "Season with salt and serve with wali wa nazi or ugali."], "substitutions": "Squid or prawns can be prepared the same way with a shorter initial boiling time.", "tags": ["seafood", "coastal", "coconut"]}];
+
+  var state = {
+    query: '',
+    region: 'All',
+    favoritesOnly: false,
+  };
+
+  var favorites = {};
+  try {
+    favorites = JSON.parse(localStorage.getItem('jikoni_favorites') || '{}');
+  } catch (e) { favorites = {}; }
+
+  function saveFavorites() {
+    try { localStorage.setItem('jikoni_favorites', JSON.stringify(favorites)); } catch (e) {}
+  }
+
+  function toggleFavorite(id) {
+    if (favorites[id]) delete favorites[id];
+    else favorites[id] = true;
+    saveFavorites();
+    render();
+  }
+
+  var regions = ['All'];
+  RECIPES.forEach(function (r) {
+    if (regions.indexOf(r.region) === -1) regions.push(r.region);
+  });
+
+  var chipRow = document.getElementById('regionChips');
+  regions.forEach(function (region) {
+    var btn = document.createElement('button');
+    btn.className = 'chip';
+    btn.type = 'button';
+    btn.textContent = region;
+    btn.setAttribute('aria-pressed', region === 'All' ? 'true' : 'false');
+    btn.addEventListener('click', function () {
+      state.region = region;
+      Array.prototype.forEach.call(chipRow.children, function (c) {
+        c.setAttribute('aria-pressed', c === btn ? 'true' : 'false');
+      });
+      render();
+    });
+    chipRow.appendChild(btn);
+  });
+
+  var searchInput = document.getElementById('searchInput');
+  searchInput.addEventListener('input', function () {
+    state.query = searchInput.value.trim().toLowerCase();
+    render();
+  });
+
+  var favToggle = document.getElementById('favToggle');
+  favToggle.addEventListener('click', function () {
+    state.favoritesOnly = !state.favoritesOnly;
+    favToggle.setAttribute('aria-pressed', String(state.favoritesOnly));
+    render();
+  });
+
+  var grid = document.getElementById('grid');
+  var resultCount = document.getElementById('resultCount');
+
+  function matches(r) {
+    if (state.region !== 'All' && r.region !== state.region) return false;
+    if (state.favoritesOnly && !favorites[r.id]) return false;
+    if (state.query) {
+      var hay = (r.name + ' ' + r.description + ' ' + r.ingredients.join(' ') + ' ' + r.community).toLowerCase();
+      if (hay.indexOf(state.query) === -1) return false;
+    }
+    return true;
+  }
+
+  function costClass(level) {
+    return 'cost-' + level.toLowerCase();
+  }
+
+  function renderCard(r) {
+    var card = document.createElement('button');
+    card.className = 'card';
+    card.type = 'button';
+    card.addEventListener('click', function () { openDetail(r.id); });
+
+    var isFav = !!favorites[r.id];
+    card.innerHTML =
+      '<div class="card-top">' +
+        '<p class="card-region">' + r.region + '</p>' +
+        '<button class="star-btn" type="button" aria-pressed="' + isFav + '" aria-label="Save recipe">' + (isFav ? '★' : '☆') + '</button>' +
+      '</div>' +
+      '<h3 class="card-name">' + r.name + '</h3>' +
+      '<p class="card-desc">' + r.description + '</p>' +
+      '<div class="card-meta">' +
+        '<span class="cost-pill ' + costClass(r.costLevel) + '">' + r.costLevel + '</span>' +
+        '<span>' + r.prepTime + '</span>' +
+        '<span>' + r.servings + ' servings</span>' +
+      '</div>';
+
+    var starBtn = card.querySelector('.star-btn');
+    starBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleFavorite(r.id);
+    });
+
+    return card;
+  }
+
+  function renderPromoCard(index) {
+    var card = document.createElement('div');
+    card.className = 'promo-card';
+    card.innerHTML =
+      '<span class="label">Sponsored slot</span>' +
+      '<span class="headline">Partner spot ' + index + '</span>' +
+      '<span class="body">Reserved for a local market, ingredient supplier, or kitchenware partner.</span>';
+    return card;
+  }
+
+  function render() {
+    var filtered = RECIPES.filter(matches);
+    grid.innerHTML = '';
+
+    if (filtered.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.style.gridColumn = '1 / -1';
+      empty.innerHTML = '<p>No recipes match yet</p><p>Try a different search term or region.</p>';
+      grid.appendChild(empty);
+      resultCount.textContent = '';
+      return;
+    }
+
+    resultCount.textContent = filtered.length + (filtered.length === 1 ? ' recipe' : ' recipes');
+
+    filtered.forEach(function (r, i) {
+      grid.appendChild(renderCard(r));
+      if ((i + 1) % 9 === 0) {
+        grid.appendChild(renderPromoCard(Math.floor(i / 9) + 1));
+      }
+    });
+  }
+
+  var overlay = document.getElementById('overlay');
+  var overlayInner = document.getElementById('overlayInner');
+
+  function openDetail(id) {
+    var r = RECIPES.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+
+    var isFav = !!favorites[id];
+    var ingredientsHtml = r.ingredients.map(function (i) { return '<li>' + i + '</li>'; }).join('');
+    var stepsHtml = r.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('');
+
+    overlayInner.innerHTML =
+      '<button class="back-btn" id="backBtn" type="button">← Back to recipes</button>' +
+      '<div class="detail-head">' +
+        '<div>' +
+          '<p class="detail-sub">' + r.region + ' · ' + r.community + '</p>' +
+          '<h2 class="detail-name">' + r.name + '</h2>' +
+        '</div>' +
+        '<button class="star-btn" id="detailStar" type="button" aria-pressed="' + isFav + '" style="font-size:1.6rem" aria-label="Save recipe">' + (isFav ? '★' : '☆') + '</button>' +
+      '</div>' +
+      '<p class="detail-desc">' + r.description + '</p>' +
+      '<div class="meta-row">' +
+        '<div class="meta-item"><span class="k">Cost</span><span class="v">' + r.costLevel + '</span></div>' +
+        '<div class="meta-item"><span class="k">Prep time</span><span class="v">' + r.prepTime + '</span></div>' +
+        '<div class="meta-item"><span class="k">Servings</span><span class="v">' + r.servings + '</span></div>' +
+      '</div>' +
+      '<h3 class="section-title">Ingredients</h3>' +
+      '<ul class="ingredients">' + ingredientsHtml + '</ul>' +
+      '<h3 class="section-title">Method</h3>' +
+      '<ol class="steps">' + stepsHtml + '</ol>' +
+      (r.substitutions ? '<div class="note-box"><strong>If you can\'t find it</strong>' + r.substitutions + '</div>' : '');
+
+    document.getElementById('backBtn').addEventListener('click', closeDetail);
+    document.getElementById('detailStar').addEventListener('click', function () {
+      toggleFavorite(id);
+      openDetail(id);
+    });
+
+    overlay.hidden = false;
+    overlayInner.scrollTop = 0;
+    window.scrollTo(0, 0);
+    location.hash = id;
+  }
+
+  function closeDetail() {
+    overlay.hidden = true;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  document.getElementById('premiumBtn').addEventListener('click', function (e) {
+    e.target.textContent = 'Thanks — noted!';
+    e.target.disabled = true;
+  });
+
+  render();
+
+  if (location.hash) {
+    var id = location.hash.slice(1);
+    if (RECIPES.some(function (r) { return r.id === id; })) openDetail(id);
+  }
+})();
+</script>
+
+<script>
+(function () {
+  var paywall = document.getElementById('paywall');
+  var appContent = document.getElementById('appContent');
+  var form = document.getElementById('paywallForm');
+  var statusEl = document.getElementById('paywallStatus');
+  var btn = document.getElementById('paywallBtn');
+  var phoneInput = document.getElementById('phoneInput');
+
+  function unlock() {
+    paywall.hidden = true;
+    appContent.hidden = false;
+  }
+
+  function setStatus(msg, cls) {
+    statusEl.textContent = msg;
+    statusEl.className = 'paywall-status' + (cls ? ' ' + cls : '');
+  }
+
+  // Check whether this device already has a verified access token.
+  var savedToken = null;
+  try { savedToken = localStorage.getItem('jikoni_access_token'); } catch (e) {}
+
+  function checkSavedToken() {
+    if (!savedToken) return;
+    fetch('/api/verify-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: savedToken }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) { if (data.valid) unlock(); })
+      .catch(function () {});
+  }
+  checkSavedToken();
+
+  var pollTimer = null;
+
+  function poll(checkoutRequestId, attemptsLeft) {
+    if (attemptsLeft <= 0) {
+      setStatus('Still waiting on confirmation. If you entered your PIN, give it a few more seconds and try again.', 'error');
+      btn.disabled = false;
+      return;
+    }
+    fetch('/api/status/' + checkoutRequestId)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.status === 'paid') {
+          setStatus('Payment confirmed. Unlocking…', 'ok');
+          try { localStorage.setItem('jikoni_access_token', data.token); } catch (e) {}
+          setTimeout(unlock, 600);
+        } else if (data.status === 'failed') {
+          setStatus('Payment was not completed. You can try again.', 'error');
+          btn.disabled = false;
+        } else {
+          pollTimer = setTimeout(function () { poll(checkoutRequestId, attemptsLeft - 1); }, 3000);
+        }
+      })
+      .catch(function () {
+        pollTimer = setTimeout(function () { poll(checkoutRequestId, attemptsLeft - 1); }, 3000);
+      });
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (pollTimer) clearTimeout(pollTimer);
+    btn.disabled = true;
+    setStatus('Sending the M-Pesa prompt to your phone…');
+
+    fetch('/api/stkpush', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: phoneInput.value }),
+    })
+      .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          setStatus(res.data.error || 'Something went wrong. Try again.', 'error');
+          btn.disabled = false;
+          return;
+        }
+        setStatus('Check your phone and enter your M-Pesa PIN…');
+        poll(res.data.checkoutRequestId, 20); // ~60 seconds of polling
+      })
+      .catch(function () {
+        setStatus('Could not reach the server. Check your connection and try again.', 'error');
+        btn.disabled = false;
+      });
+  });
+})();
+</script>
+</body>
+</html>
